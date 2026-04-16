@@ -11,7 +11,7 @@ metadata:
   labels:
     app: log-generator
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: log-generator
@@ -26,7 +26,7 @@ spec:
           imagePullPolicy: Always
           env:
             - name: LOGS_PER_SECOND
-              value: "50"
+              value: "10"
             - name: ERROR_RATE
               value: "0.05"
             - name: WARN_RATE
