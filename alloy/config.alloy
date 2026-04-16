@@ -43,7 +43,7 @@ loki.process "log_generator" {
   stage.json {
     expressions = {
       level            = "level",
-      service          = "service",
+      service_name     = "service",
       environment      = "environment",
       region           = "region",
       cluster          = "cluster",
@@ -58,7 +58,7 @@ loki.process "log_generator" {
   stage.labels {
     values = {
       level            = "",
-      service          = "",
+      service_name     = "",
       environment      = "",
       region           = "",
       cluster          = "",

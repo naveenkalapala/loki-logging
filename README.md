@@ -73,26 +73,16 @@ docker push <ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/log-generator:latest
 
 ## Deploy to Kubernetes
 
-1. Update the image URI in `k8s/deployment.yaml`
-2. Apply:
-   ```bash
-   kubectl apply -f k8s/deployment.yaml
-   ```
-3. Scale for more volume:
-   ```bash
-   kubectl -n logging scale deployment log-generator --replicas=10
-   ```
-   With 10 replicas x 50 logs/s each = **500 logs/second**.
-
-## Deploy Loki + Alloy
-
 ```bash
 # Add Grafana Helm repo
 helm repo add grafana https://grafana.github.io/helm-charts
 helm repo update
 
-# Install Loki (SingleBinary mode)
+# Create namespace and install Loki (SingleBinary mode)
 helm install loki grafana/loki -n logging --create-namespace -f loki/loki-values.yaml
+
+# Wait for Loki to be ready
+kubectl rollout status statefulset/loki -n logging --timeout=120s
 
 # Apply Alloy ConfigMap and install Alloy
 kubectl apply -f alloy/configmap.yaml
@@ -100,7 +90,16 @@ helm install alloy grafana/alloy -n logging -f alloy/alloy-values.yaml
 
 # Deploy log-generator
 kubectl apply -f k8s/deployment.yaml
+
+# Verify
+kubectl get pods -n logging
 ```
+
+Scale for more volume:
+```bash
+kubectl -n logging scale deployment log-generator --replicas=10
+```
+With 10 replicas x 50 logs/s each = **500 logs/second**.
 
 ## Alloy Integration
 
@@ -108,20 +107,22 @@ A reference Alloy config is provided in `alloy/config.alloy`. It:
 
 1. Discovers pods with `app=log-generator` in the `logging` namespace
 2. Parses each JSON log line
-3. Promotes key fields to Loki **labels**: `level`, `service`, `environment`, `region`, `cluster`, `http_method`, `http_status_code`
+3. Promotes key fields to Loki **labels**: `level`, `service_name`, `environment`, `region`, `cluster`, `http_method`, `http_status_code`
 4. Stores `trace_id`, `user_id`, `http_path` as **structured metadata** (Loki 3.x)
+
+Merge this config into your existing Alloy pipeline or deploy it standalone.
 
 ## Useful Loki Queries
 
 ```logql
 # All errors from payment-service
-{service="payment-service", level="ERROR"}
+{service_name="payment-service", level="ERROR"}
 
 # 5xx responses across all services
 {http_status_code=~"5.."}
 
 # Rate of logs per service over 5m
-sum by (service) (rate({app="log-generator"} [5m]))
+sum by (service_name) (rate({app="log-generator"} [5m]))
 
 # Slow requests (parse response_time_ms from JSON)
 {app="log-generator"} | json | http_response_time_ms > 1000
